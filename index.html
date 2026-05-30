@@ -1,0 +1,846 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BTC Up or Down — 10 Sec</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600;700&family=Syne:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+/* ── ROOT TOKENS ─────────────────────────────────────── */
+:root {
+  --bg0:      #080a0f;
+  --bg1:      #0d1017;
+  --bg2:      #131720;
+  --bg3:      #1a202e;
+  --border:   #1e2636;
+  --border2:  #263044;
+  --text:     #e2e8f5;
+  --muted:    #4a5568;
+  --muted2:   #6b7a99;
+  --green:    #00e676;
+  --green-bg: rgba(0,230,118,.08);
+  --green-bd: rgba(0,230,118,.25);
+  --red:      #ff3d5a;
+  --red-bg:   rgba(255,61,90,.08);
+  --red-bd:   rgba(255,61,90,.25);
+  --gold:     #f7931a;
+  --gold-bg:  rgba(247,147,26,.08);
+  --mono:     'IBM Plex Mono', monospace;
+  --display:  'Syne', sans-serif;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+body {
+  background: var(--bg0);
+  color: var(--text);
+  font-family: var(--display);
+  min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Subtle grid pattern */
+body::before {
+  content: '';
+  position: fixed; inset: 0;
+  background-image:
+    linear-gradient(rgba(247,147,26,.015) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(247,147,26,.015) 1px, transparent 1px);
+  background-size: 40px 40px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* ── HEADER ──────────────────────────────────────────── */
+header {
+  position: sticky; top: 0; z-index: 50;
+  display: flex; align-items: center; justify-content: space-between;
+  padding: 0 24px;
+  height: 52px;
+  background: rgba(8,10,15,.85);
+  backdrop-filter: blur(20px);
+  border-bottom: 1px solid var(--border);
+}
+.header-left { display: flex; align-items: center; gap: 12px; }
+.logo {
+  font-family: var(--mono);
+  font-size: 13px; font-weight: 700;
+  letter-spacing: 3px; text-transform: uppercase;
+  color: var(--gold);
+}
+.header-chip {
+  font-family: var(--mono); font-size: 10px; font-weight: 500;
+  letter-spacing: 1.5px; text-transform: uppercase;
+  background: var(--gold-bg);
+  border: 1px solid rgba(247,147,26,.3);
+  color: var(--gold);
+  padding: 3px 9px; border-radius: 20px;
+}
+.wallet-header {
+  display: flex; align-items: center; gap: 8px;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  padding: 6px 14px;
+}
+.wallet-label { font-family: var(--mono); font-size: 10px; color: var(--muted2); letter-spacing: 1px; text-transform: uppercase; }
+.wallet-amount { font-family: var(--mono); font-size: 14px; font-weight: 700; color: var(--text); }
+
+/* ── MAIN LAYOUT ─────────────────────────────────────── */
+.main {
+  display: grid;
+  grid-template-columns: 1fr 340px;
+  gap: 0;
+  height: calc(100vh - 52px);
+  position: relative; z-index: 1;
+}
+@media (max-width: 860px) {
+  .main { grid-template-columns: 1fr; height: auto; }
+  .right-panel { border-left: none; border-top: 1px solid var(--border); }
+}
+
+/* ── LEFT PANEL ──────────────────────────────────────── */
+.left-panel {
+  display: flex; flex-direction: column;
+  padding: 20px 24px;
+  overflow: hidden;
+}
+
+/* Price area */
+.price-area {
+  display: flex; align-items: flex-end; justify-content: space-between;
+  flex-wrap: wrap; gap: 12px;
+  margin-bottom: 16px;
+}
+.price-main { display: flex; align-items: flex-end; gap: 14px; }
+.price-label { font-family: var(--mono); font-size: 10px; color: var(--muted2); letter-spacing: 2px; text-transform: uppercase; margin-bottom: 6px; }
+.current-price {
+  font-family: var(--mono);
+  font-size: 38px; font-weight: 700;
+  line-height: 1;
+  transition: color .3s;
+}
+.price-delta {
+  font-family: var(--mono); font-size: 13px; font-weight: 600;
+  padding: 4px 10px; border-radius: 6px;
+  margin-bottom: 4px;
+  transition: all .3s;
+}
+.price-delta.up   { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-bd); }
+.price-delta.down { background: var(--red-bg);   color: var(--red);   border: 1px solid var(--red-bd); }
+
+/* Price to Beat badge */
+.ptb-block {
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 10px;
+  padding: 10px 16px;
+  display: flex; flex-direction: column; align-items: flex-end;
+}
+.ptb-label { font-family: var(--mono); font-size: 10px; color: var(--muted2); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 4px; }
+.ptb-value { font-family: var(--mono); font-size: 20px; font-weight: 700; color: var(--gold); }
+
+/* Timer bar */
+.timer-bar-wrap {
+  margin-bottom: 14px;
+  display: flex; align-items: center; gap: 12px;
+}
+.timer-display {
+  font-family: var(--mono); font-size: 22px; font-weight: 700;
+  min-width: 70px;
+  color: var(--text);
+}
+.timer-display.warning { color: var(--red); }
+.progress-track {
+  flex: 1; height: 4px;
+  background: var(--bg3);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.progress-fill {
+  height: 100%;
+  background: linear-gradient(90deg, var(--gold), #ffb347);
+  border-radius: 4px;
+  transition: width .9s linear;
+}
+.progress-fill.warning { background: linear-gradient(90deg, var(--red), #ff7a8a); }
+
+/* Chart container */
+.chart-container {
+  flex: 1;
+  background: var(--bg1);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  position: relative;
+  min-height: 0;
+}
+.chart-target-line-label {
+  position: absolute;
+  right: 16px;
+  font-family: var(--mono); font-size: 10px;
+  background: rgba(247,147,26,.15);
+  border: 1px solid rgba(247,147,26,.3);
+  color: var(--gold);
+  padding: 2px 8px; border-radius: 4px;
+  pointer-events: none;
+  transition: top .3s;
+}
+
+/* Result bar */
+.result-bar {
+  margin-top: 10px;
+  padding: 12px 16px;
+  border-radius: 10px;
+  font-family: var(--mono); font-size: 13px; font-weight: 700;
+  text-align: center; letter-spacing: 1px;
+  display: none;
+  animation: slideUp .4s ease;
+}
+.result-bar.win  { background: var(--green-bg); border: 1px solid var(--green-bd); color: var(--green); display: block; }
+.result-bar.lose { background: var(--red-bg);   border: 1px solid var(--red-bd);   color: var(--red);   display: block; }
+.result-bar.neutral { background: var(--bg2); border: 1px solid var(--border2); color: var(--muted2); display: block; }
+@keyframes slideUp { from { opacity:0; transform:translateY(8px); } to { opacity:1; transform:translateY(0); } }
+
+/* History chips */
+.history-row {
+  display: flex; align-items: center; gap: 6px;
+  margin-top: 10px; flex-wrap: wrap;
+}
+.history-label { font-family: var(--mono); font-size: 10px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+.hist-chip {
+  font-family: var(--mono); font-size: 10px; font-weight: 700;
+  padding: 3px 8px; border-radius: 6px;
+}
+.hist-chip.w { background: var(--green-bg); color: var(--green); border: 1px solid var(--green-bd); }
+.hist-chip.l { background: var(--red-bg);   color: var(--red);   border: 1px solid var(--red-bd); }
+.hist-chip.s { background: var(--bg3); color: var(--muted2); border: 1px solid var(--border2); }
+
+/* ── RIGHT PANEL ─────────────────────────────────────── */
+.right-panel {
+  border-left: 1px solid var(--border);
+  display: flex; flex-direction: column;
+  padding: 20px 18px;
+  gap: 14px;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+/* Section title */
+.section-title {
+  font-family: var(--mono); font-size: 10px; font-weight: 600;
+  letter-spacing: 2.5px; text-transform: uppercase;
+  color: var(--muted2);
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
+}
+
+/* Payout info */
+.payout-grid {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+}
+.payout-card {
+  background: var(--bg2);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 12px;
+}
+.payout-dir { font-family: var(--mono); font-size: 11px; font-weight: 700; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 4px; }
+.payout-dir.up   { color: var(--green); }
+.payout-dir.down { color: var(--red); }
+.payout-mult { font-family: var(--mono); font-size: 18px; font-weight: 700; color: var(--text); }
+.payout-sub  { font-size: 10px; color: var(--muted); }
+
+/* Bet amount */
+.bet-input-wrap { position: relative; }
+.bet-input-label { font-family: var(--mono); font-size: 10px; color: var(--muted2); letter-spacing: 1.5px; text-transform: uppercase; margin-bottom: 8px; }
+.bet-input {
+  width: 100%;
+  background: var(--bg2);
+  border: 1px solid var(--border2);
+  border-radius: 8px;
+  padding: 11px 40px 11px 14px;
+  color: var(--text);
+  font-family: var(--mono); font-size: 16px; font-weight: 600;
+  outline: none;
+  transition: border-color .2s;
+}
+.bet-input:focus { border-color: var(--gold); }
+.bet-input-prefix {
+  position: absolute; right: 12px; top: 50%; transform: translateY(-50%);
+  font-family: var(--mono); font-size: 11px; color: var(--muted2);
+}
+.quick-bets {
+  display: flex; gap: 6px; margin-top: 8px;
+}
+.qb {
+  flex: 1;
+  background: var(--bg3); border: 1px solid var(--border2);
+  border-radius: 6px; padding: 5px 0;
+  font-family: var(--mono); font-size: 11px; font-weight: 600; color: var(--muted2);
+  cursor: pointer; transition: all .15s; text-align: center; border: none;
+}
+.qb:hover { background: var(--border2); color: var(--text); }
+
+/* Potential win */
+.potential-block {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 12px;
+  display: flex; justify-content: space-between; align-items: center;
+}
+.potential-label { font-family: var(--mono); font-size: 10px; color: var(--muted2); text-transform: uppercase; letter-spacing: 1px; }
+.potential-val { font-family: var(--mono); font-size: 15px; font-weight: 700; color: var(--green); }
+
+/* Main Up/Down buttons */
+.bet-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.btn-up, .btn-down {
+  border: none; border-radius: 10px;
+  padding: 16px 10px;
+  font-family: var(--mono); font-size: 12px; font-weight: 700;
+  letter-spacing: 2px; text-transform: uppercase;
+  cursor: pointer; transition: all .2s;
+  display: flex; flex-direction: column; align-items: center; gap: 4px;
+}
+.btn-up {
+  background: var(--green-bg);
+  border: 1px solid var(--green-bd);
+  color: var(--green);
+}
+.btn-up:hover:not(:disabled) {
+  background: rgba(0,230,118,.18);
+  box-shadow: 0 0 24px rgba(0,230,118,.2);
+  transform: translateY(-1px);
+}
+.btn-down {
+  background: var(--red-bg);
+  border: 1px solid var(--red-bd);
+  color: var(--red);
+}
+.btn-down:hover:not(:disabled) {
+  background: rgba(255,61,90,.18);
+  box-shadow: 0 0 24px rgba(255,61,90,.2);
+  transform: translateY(-1px);
+}
+.btn-up:disabled, .btn-down:disabled { opacity: .35; cursor: not-allowed; transform: none; box-shadow: none; }
+.btn-arrow { font-size: 22px; }
+.btn-sub { font-size: 9px; letter-spacing: 1px; opacity: .7; }
+
+/* Active bet indicator */
+.active-bet {
+  background: var(--bg2); border: 1px solid var(--border2);
+  border-radius: 10px; padding: 12px;
+  display: none;
+}
+.active-bet.show { display: block; }
+.ab-row { display: flex; justify-content: space-between; align-items: center; margin-bottom: 4px; }
+.ab-label { font-family: var(--mono); font-size: 10px; color: var(--muted2); text-transform: uppercase; letter-spacing: 1px; }
+.ab-val { font-family: var(--mono); font-size: 13px; font-weight: 700; }
+
+/* Status message */
+.status-msg {
+  font-family: var(--mono); font-size: 11px;
+  color: var(--muted2); text-align: center;
+  padding: 8px;
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 8px;
+  letter-spacing: .5px;
+}
+
+/* Stats block */
+.stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.stat-card {
+  background: var(--bg2); border: 1px solid var(--border);
+  border-radius: 8px; padding: 10px 12px;
+}
+.stat-label { font-family: var(--mono); font-size: 9px; color: var(--muted); text-transform: uppercase; letter-spacing: 1.5px; margin-bottom: 4px; }
+.stat-val { font-family: var(--mono); font-size: 15px; font-weight: 700; }
+.stat-val.pos { color: var(--green); }
+.stat-val.neg { color: var(--red); }
+.stat-val.neu { color: var(--text); }
+
+/* Scrollbar */
+::-webkit-scrollbar { width: 4px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+</style>
+</head>
+<body>
+
+<!-- HEADER -->
+<header>
+  <div class="header-left">
+    <div class="logo">BitPredict</div>
+    <div class="header-chip">10 SEC · BTC</div>
+  </div>
+  <div class="wallet-header">
+    <span class="wallet-label">Balance</span>
+    <span class="wallet-amount" id="walletDisplay">$1,000.00</span>
+  </div>
+</header>
+
+<!-- MAIN -->
+<div class="main">
+
+  <!-- ════ LEFT PANEL ════ -->
+  <div class="left-panel">
+
+    <!-- Price row -->
+    <div class="price-area">
+      <div class="price-main">
+        <div>
+          <div class="price-label">Current Price</div>
+          <div class="current-price" id="currentPrice">$73,940.00</div>
+        </div>
+        <span class="price-delta up" id="priceDelta">▲ +$0.00</span>
+      </div>
+      <div class="ptb-block">
+        <div class="ptb-label">Price to Beat</div>
+        <div class="ptb-value" id="ptbDisplay">$73,940.00</div>
+      </div>
+    </div>
+
+    <!-- Timer bar -->
+    <div class="timer-bar-wrap">
+      <div class="timer-display" id="timerDisplay">05:00</div>
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill" style="width:100%"></div>
+      </div>
+    </div>
+
+    <!-- Chart -->
+    <div class="chart-container">
+      <canvas id="priceChart"></canvas>
+      <div class="chart-target-line-label" id="targetLineLabel">Target</div>
+    </div>
+
+    <!-- Result bar -->
+    <div class="result-bar" id="resultBar"></div>
+
+    <!-- Round history -->
+    <div class="history-row">
+      <span class="history-label">History:</span>
+      <div id="historyChips"><span style="font-family:var(--mono);font-size:10px;color:var(--muted)">No rounds yet</span></div>
+    </div>
+
+  </div>
+
+  <!-- ════ RIGHT PANEL ════ -->
+  <div class="right-panel">
+
+    <div class="section-title">Place Your Prediction</div>
+
+    <!-- Payout info -->
+    <div class="payout-grid">
+      <div class="payout-card">
+        <div class="payout-dir up">▲ Up</div>
+        <div class="payout-mult">2×</div>
+        <div class="payout-sub">Correct → double your stake</div>
+      </div>
+      <div class="payout-card">
+        <div class="payout-dir down">▼ Down</div>
+        <div class="payout-mult">2×</div>
+        <div class="payout-sub">Correct → double your stake</div>
+      </div>
+    </div>
+
+    <!-- Bet amount -->
+    <div>
+      <div class="bet-input-label">Bet Amount</div>
+      <div class="bet-input-wrap">
+        <input type="number" class="bet-input" id="betInput"
+               value="50" min="1" step="1" oninput="updatePotential()">
+        <span class="bet-input-prefix">USD</span>
+      </div>
+      <div class="quick-bets">
+        <button class="qb" onclick="setQuickBet(10)">$10</button>
+        <button class="qb" onclick="setQuickBet(25)">$25</button>
+        <button class="qb" onclick="setQuickBet(50)">$50</button>
+        <button class="qb" onclick="setQuickBet(100)">$100</button>
+        <button class="qb" onclick="setQuickBet(null)">MAX</button>
+      </div>
+    </div>
+
+    <!-- Potential win -->
+    <div class="potential-block">
+      <div>
+        <div class="potential-label">Potential Win</div>
+        <div class="potential-val" id="potentialWin">+$50.00</div>
+      </div>
+      <div style="font-family:var(--mono);font-size:10px;color:var(--muted)">
+        2× payout on win
+      </div>
+    </div>
+
+    <!-- Up / Down buttons -->
+    <div class="bet-buttons">
+      <button class="btn-up" id="btnUp" onclick="placeBet('up')">
+        <span class="btn-arrow">↑</span>
+        <span>UP</span>
+        <span class="btn-sub">Price goes higher</span>
+      </button>
+      <button class="btn-down" id="btnDown" onclick="placeBet('down')">
+        <span class="btn-arrow">↓</span>
+        <span>DOWN</span>
+        <span class="btn-sub">Price goes lower</span>
+      </button>
+    </div>
+
+    <!-- Active bet display -->
+    <div class="active-bet" id="activeBetBlock">
+      <div class="ab-row">
+        <span class="ab-label">Your Bet</span>
+        <span class="ab-val" id="abDir">—</span>
+      </div>
+      <div class="ab-row">
+        <span class="ab-label">Stake</span>
+        <span class="ab-val" id="abStake">—</span>
+      </div>
+      <div class="ab-row">
+        <span class="ab-label">Entry Price</span>
+        <span class="ab-val" id="abEntry">—</span>
+      </div>
+      <div class="ab-row">
+        <span class="ab-label">To Win</span>
+        <span class="ab-val" style="color:var(--green)" id="abToWin">—</span>
+      </div>
+    </div>
+
+    <!-- Status -->
+    <div class="status-msg" id="statusMsg">Pick a direction and press Up or Down to enter.</div>
+
+    <div class="section-title">Session Stats</div>
+
+    <div class="stats-grid">
+      <div class="stat-card">
+        <div class="stat-label">P&amp;L</div>
+        <div class="stat-val neu" id="statPnl">$0.00</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Rounds</div>
+        <div class="stat-val neu" id="statRounds">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Wins</div>
+        <div class="stat-val pos" id="statWins">0</div>
+      </div>
+      <div class="stat-card">
+        <div class="stat-label">Win Rate</div>
+        <div class="stat-val neu" id="statWR">—</div>
+      </div>
+    </div>
+
+  </div>
+</div>
+
+<script>
+/* ══════════════════════════════════════════════════════
+   GAME STATE
+══════════════════════════════════════════════════════ */
+const PERIOD   = 10;    // 10 seconds
+const START_PRICE = 73940;
+const LOCK_SECS   = 3;  // lock bets in last N seconds
+
+let price       = START_PRICE;
+let priceToBeat = START_PRICE;
+let openPrice   = START_PRICE;   // price at period start (same as priceToBeat)
+let timeLeft    = PERIOD;
+let priceHistory = Array(120).fill(START_PRICE);
+
+let balance   = 1000;
+let activeBet = null;  // { dir:'up'|'down', stake, entry }
+let roundHistory = []; // 'w'|'l'|'s' per round
+let totalRounds = 0, wins = 0;
+let pnl = 0;
+
+/* ══════════════════════════════════════════════════════
+   CHART SETUP
+══════════════════════════════════════════════════════ */
+let chart;
+function initChart() {
+  const ctx = document.getElementById('priceChart').getContext('2d');
+
+  // Custom plugin: dashed horizontal target line
+  const targetLinePlugin = {
+    id: 'targetLine',
+    afterDatasetsDraw(chart) {
+      const { ctx, scales: { x, y } } = chart;
+      const yVal = priceToBeat;
+      const yPx  = y.getPixelForValue(yVal);
+      ctx.save();
+      ctx.setLineDash([5, 4]);
+      ctx.strokeStyle = 'rgba(247,147,26,.5)';
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(x.left, yPx);
+      ctx.lineTo(x.right, yPx);
+      ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  chart = new Chart(ctx, {
+    type: 'line',
+    plugins: [targetLinePlugin],
+    data: {
+      labels: Array(120).fill(''),
+      datasets: [{
+        data: [...priceHistory],
+        borderColor: '#e2e8f5',
+        borderWidth: 1.5,
+        pointRadius: 0,
+        fill: false,
+        tension: 0.3,
+      }]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      animation: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: {
+          backgroundColor: '#131720',
+          borderColor: '#1e2636',
+          borderWidth: 1,
+          bodyFont: { family: "'IBM Plex Mono', monospace", size: 11 },
+          callbacks: {
+            label: c => ' $' + c.raw.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2}),
+            title: () => ''
+          }
+        }
+      },
+      scales: {
+        x: { display: false },
+        y: {
+          display: true, position: 'right',
+          grid: { color: 'rgba(30,38,54,.8)', drawBorder: false },
+          ticks: {
+            color: '#4a5568',
+            font: { family: "'IBM Plex Mono', monospace", size: 10 },
+            callback: v => '$' + v.toLocaleString('en-US', {minimumFractionDigits: 0, maximumFractionDigits: 0})
+          }
+        }
+      }
+    }
+  });
+}
+
+/* ══════════════════════════════════════════════════════
+   PRICE SIMULATION (every second)
+══════════════════════════════════════════════════════ */
+function tickPrice() {
+  const vol   = 0.0004;   // ~0.04% per second
+  // Slight mean reversion toward a drifting center
+  const center = START_PRICE * (1 + (Math.random() - 0.5) * 0.006);
+  const drift  = (center - price) / center * 0.0005;
+  const noise  = (Math.random() - 0.498) * vol;
+  price = Math.max(price * (1 + drift + noise), price * 0.8);
+
+  priceHistory.push(price);
+  if (priceHistory.length > 120) priceHistory.shift();
+
+  // Update chart
+  chart.data.datasets[0].data = [...priceHistory];
+  // Colour line based on vs. priceToBeat
+  const abovePtb = price >= priceToBeat;
+  chart.data.datasets[0].borderColor = abovePtb ? '#00e676' : '#ff3d5a';
+  chart.update('none');
+
+  // Update target line label vertical position
+  updateTargetLabel();
+
+  // Update price display
+  const delta = price - openPrice;
+  const deltaSign = delta >= 0 ? '▲ +' : '▼ ';
+  document.getElementById('currentPrice').textContent =
+    '$' + price.toLocaleString('en-US', {minimumFractionDigits:2, maximumFractionDigits:2});
+  document.getElementById('currentPrice').style.color = delta >= 0 ? 'var(--green)' : 'var(--red)';
+  const deltaEl = document.getElementById('priceDelta');
+  deltaEl.textContent = deltaSign + '$' + Math.abs(delta).toFixed(2);
+  deltaEl.className = 'price-delta ' + (delta >= 0 ? 'up' : 'down');
+}
+
+function updateTargetLabel() {
+  const lbl = document.getElementById('targetLineLabel');
+  if (!chart || !chart.scales.y) return;
+  const yScale = chart.scales.y;
+  const yPx = yScale.getPixelForValue(priceToBeat);
+  const chartRect = document.querySelector('.chart-container').getBoundingClientRect();
+  const canvasRect = document.getElementById('priceChart').getBoundingClientRect();
+  const relTop = yPx + (canvasRect.top - chartRect.top);
+  lbl.style.top = Math.max(8, relTop - 10) + 'px';
+}
+
+/* ══════════════════════════════════════════════════════
+   5-MINUTE COUNTDOWN (every second)
+══════════════════════════════════════════════════════ */
+function tickTimer() {
+  timeLeft--;
+  updateTimerUI();
+
+  if (timeLeft <= 0) {
+    resolveRound();
+    startNewRound();
+  }
+}
+
+function updateTimerUI() {
+  const mins = String(Math.floor(timeLeft / 60)).padStart(2, '0');
+  const secs = String(timeLeft % 60).padStart(2, '0');
+  const timerEl = document.getElementById('timerDisplay');
+  timerEl.textContent = `${mins}:${secs}`;
+
+  const warning = timeLeft <= LOCK_SECS;
+  timerEl.className = 'timer-display' + (warning ? ' warning' : '');
+
+  // Progress bar
+  const pct = (timeLeft / PERIOD) * 100;
+  const fillEl = document.getElementById('progressFill');
+  fillEl.style.width = pct + '%';
+  fillEl.className = 'progress-fill' + (warning ? ' warning' : '');
+
+  // Lock buttons in last LOCK_SECS
+  const locked = timeLeft <= LOCK_SECS || activeBet !== null;
+  document.getElementById('btnUp').disabled   = locked;
+  document.getElementById('btnDown').disabled = locked;
+
+  if (warning && !activeBet) {
+    setStatus('⚠ Betting closes in ' + timeLeft + 's — no new bets accepted.');
+  }
+}
+
+/* ══════════════════════════════════════════════════════
+   ROUND RESOLUTION
+══════════════════════════════════════════════════════ */
+function resolveRound() {
+  const finalPrice = price;
+  const won = finalPrice > priceToBeat; // price ended higher = UP wins
+
+  const resultBar = document.getElementById('resultBar');
+  resultBar.className = 'result-bar';
+
+  if (!activeBet) {
+    // No bet placed
+    roundHistory.push('s');
+    resultBar.textContent = `Round ended — No bet placed. Final: $${fmt(finalPrice)} vs Target: $${fmt(priceToBeat)}`;
+    resultBar.className = 'result-bar neutral';
+    setStatus('Round ended without a bet. New round starting...');
+  } else {
+    const betWon = (activeBet.dir === 'up' && won) || (activeBet.dir === 'down' && !won);
+    totalRounds++;
+    if (betWon) {
+      wins++;
+      const profit = activeBet.stake; // win = get back 2× = profit = stake
+      balance += activeBet.stake * 2;
+      pnl += profit;
+      roundHistory.push('w');
+      resultBar.textContent = `✓ CORRECT! ${activeBet.dir.toUpperCase()} — Final $${fmt(finalPrice)} vs Target $${fmt(priceToBeat)} — Won $${activeBet.stake.toFixed(2)}`;
+      resultBar.className = 'result-bar win';
+      setStatus('You won! Get ready for the next round...');
+    } else {
+      pnl -= activeBet.stake;
+      roundHistory.push('l');
+      resultBar.textContent = `✗ WRONG. ${activeBet.dir.toUpperCase()} — Final $${fmt(finalPrice)} vs Target $${fmt(priceToBeat)} — Lost $${activeBet.stake.toFixed(2)}`;
+      resultBar.className = 'result-bar lose';
+      setStatus('You lost. Better luck next round!');
+    }
+    activeBet = null;
+    document.getElementById('activeBetBlock').className = 'active-bet';
+  }
+
+  updateWalletDisplay();
+  updateStats();
+  updateHistoryChips();
+}
+
+function startNewRound() {
+  priceToBeat = price;
+  openPrice   = price;
+  timeLeft    = PERIOD;
+  document.getElementById('ptbDisplay').textContent = '$' + fmt(priceToBeat);
+  updateTimerUI();
+}
+
+/* ══════════════════════════════════════════════════════
+   BET PLACEMENT
+══════════════════════════════════════════════════════ */
+function placeBet(dir) {
+  const stake = parseFloat(document.getElementById('betInput').value);
+  if (!stake || stake <= 0) { setStatus('Enter a valid bet amount.'); return; }
+  if (stake > balance)       { setStatus('Insufficient balance!'); return; }
+  if (timeLeft <= LOCK_SECS) { setStatus('Betting is closed for this round.'); return; }
+
+  balance -= stake;
+  activeBet = { dir, stake, entry: price };
+
+  document.getElementById('abDir').textContent   = dir === 'up' ? '▲ UP' : '▼ DOWN';
+  document.getElementById('abDir').style.color   = dir === 'up' ? 'var(--green)' : 'var(--red)';
+  document.getElementById('abStake').textContent = '$' + stake.toFixed(2);
+  document.getElementById('abEntry').textContent = '$' + fmt(price);
+  document.getElementById('abToWin').textContent = '+$' + stake.toFixed(2);
+  document.getElementById('activeBetBlock').className = 'active-bet show';
+
+  document.getElementById('btnUp').disabled   = true;
+  document.getElementById('btnDown').disabled = true;
+
+  updateWalletDisplay();
+  setStatus(`Bet placed: $${stake.toFixed(2)} on ${dir.toUpperCase()}. Waiting for round end...`);
+}
+
+/* ══════════════════════════════════════════════════════
+   UI HELPERS
+══════════════════════════════════════════════════════ */
+function fmt(n) {
+  return n.toLocaleString('en-US', { minimumFractionDigits:2, maximumFractionDigits:2 });
+}
+function setStatus(msg) {
+  document.getElementById('statusMsg').textContent = msg;
+}
+function updateWalletDisplay() {
+  document.getElementById('walletDisplay').textContent = '$' + fmt(balance);
+}
+function updatePotential() {
+  const stake = parseFloat(document.getElementById('betInput').value) || 0;
+  document.getElementById('potentialWin').textContent = '+$' + stake.toFixed(2);
+}
+function setQuickBet(amt) {
+  const val = amt === null ? Math.floor(balance) : amt;
+  document.getElementById('betInput').value = val;
+  updatePotential();
+}
+function updateStats() {
+  const pnlEl = document.getElementById('statPnl');
+  pnlEl.textContent = (pnl >= 0 ? '+' : '') + '$' + Math.abs(pnl).toFixed(2);
+  pnlEl.className = 'stat-val ' + (pnl > 0 ? 'pos' : pnl < 0 ? 'neg' : 'neu');
+  document.getElementById('statRounds').textContent = totalRounds;
+  document.getElementById('statWins').textContent   = wins;
+  const wr = totalRounds > 0 ? ((wins / totalRounds) * 100).toFixed(0) + '%' : '—';
+  document.getElementById('statWR').textContent = wr;
+}
+function updateHistoryChips() {
+  const el = document.getElementById('historyChips');
+  const last = roundHistory.slice(-12);
+  if (last.length === 0) { el.innerHTML = '<span style="font-family:var(--mono);font-size:10px;color:var(--muted)">No rounds yet</span>'; return; }
+  el.innerHTML = last.map(r => {
+    const cls = r === 'w' ? 'w' : r === 'l' ? 'l' : 's';
+    const lbl = r === 'w' ? 'W' : r === 'l' ? 'L' : 'S';
+    return `<span class="hist-chip ${cls}">${lbl}</span>`;
+  }).join('');
+}
+
+/* ══════════════════════════════════════════════════════
+   INIT & MAIN LOOP
+══════════════════════════════════════════════════════ */
+initChart();
+updateTimerUI();
+updatePotential();
+setStatus('Pick a direction and press Up or Down to enter.');
+
+// Price ticks every 1s
+setInterval(tickPrice, 1000);
+// Timer countdown every 1s
+setInterval(tickTimer, 1000);
+</script>
+</body>
+</html>
